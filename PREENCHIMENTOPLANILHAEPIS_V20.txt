@@ -1,0 +1,1997 @@
+﻿# ============================================================
+#       AUTOMACAO - PREENCHIMENTO DE PLANILHA DE EPIs
+# ============================================================
+#
+# PDF
+#   ↓
+# PDFTOTEXT
+#   ↓
+# LEITURA DA FICHA
+#   ↓
+# IDENTIFICA FUNCIONARIO
+#   ↓
+# PREENCHE PLANILHA
+#
+# ============================================================
+
+
+# ============================================================
+# 1 - CONFIGURAÇÃO
+# ============================================================
+
+$Pasta = "C:\Users\Oem\Desktop\ENVIO EPIs\TESTE AUTOMAÇÃO"
+
+$Planilha = Join-Path $Pasta "ENVIO DE EPIS.xlsx"
+
+$PdfToText = Join-Path $Pasta "pdftotext.exe"
+
+$Saida = Join-Path $Pasta "ENVIO DE EPIS - TESTE PREENCHIDO V19.xlsx"
+
+
+# ============================================================
+# 2 - VERIFICAR ARQUIVOS
+# ============================================================
+
+Write-Host ""
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host "       PREENCHIMENTO AUTOMATICO DE EPIs" -ForegroundColor Cyan
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host ""
+
+if (!(Test-Path $Pasta)) {
+
+    Write-Host "ERRO: Pasta não encontrada:" -ForegroundColor Red
+    Write-Host $Pasta
+    exit
+}
+
+if (!(Test-Path $Planilha)) {
+
+    Write-Host "ERRO: Planilha não encontrada:" -ForegroundColor Red
+    Write-Host $Planilha
+    exit
+}
+
+if (!(Test-Path $PdfToText)) {
+
+    Write-Host "ERRO: pdftotext.exe não encontrado:" -ForegroundColor Red
+    Write-Host $PdfToText
+    exit
+}
+
+
+Write-Host "Pasta      : $Pasta"
+Write-Host "Planilha   : $Planilha"
+Write-Host "PDFToText  : $PdfToText"
+Write-Host ""
+
+
+# ============================================================
+# 3 - NORMALIZAR TEXTO
+# ============================================================
+
+function Normalizar {
+
+    param(
+        [string]$Texto
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Texto)) {
+        return ""
+    }
+
+    $Texto = $Texto.Trim()
+
+    try {
+
+        $Texto = $Texto.Normalize(
+            [System.Text.NormalizationForm]::FormD
+        )
+
+        $Texto = -join (
+            $Texto.ToCharArray() |
+            Where-Object {
+
+                [Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne
+                [Globalization.UnicodeCategory]::NonSpacingMark
+            }
+        )
+    }
+    catch {
+    }
+
+    $Texto = $Texto.ToUpper()
+
+    $Texto = $Texto -replace "Ç", "C"
+
+    $Texto = $Texto -replace "\s+", " "
+
+    return $Texto.Trim()
+}
+
+
+# ============================================================
+# 4 - LIMPAR VALOR
+# ============================================================
+
+function Limpar-Valor {
+
+    param(
+        [string]$Valor
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Valor)) {
+        return ""
+    }
+
+    return $Valor.Trim()
+}
+
+
+# ============================================================
+# 5 - LIMPAR MATRÍCULA
+# ============================================================
+
+function Limpar-Matricula {
+
+    param(
+        [string]$Valor
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Valor)) {
+        return ""
+    }
+
+    $Valor = $Valor.Trim()
+
+    $Valor = $Valor -replace "\s+", ""
+
+    if ($Valor -match "^(\d+)\.0$") {
+        return $Matches[1]
+    }
+
+    return $Valor
+}
+
+
+# ============================================================
+# 6 - IDENTIFICAR EPI
+# ============================================================
+
+function Identificar-EPI {
+
+    param(
+        [string]$Descricao
+    )
+
+    $N = Normalizar $Descricao
+
+
+    # AVENTAL PVC
+    if (
+        $N -match "AVENTAL.*PVC"
+    ) {
+        return "AVENTAL"
+    }
+
+
+    # TOUCA
+    if (
+        $N -match "TOUCA"
+    ) {
+        return "TOUCA"
+    }
+
+
+    # LUVA AMARELA
+    if (
+        $N -match "LUVA.*LATEX.*AMARELA"
+    ) {
+        return "LUVA AMARELA"
+    }
+
+
+    # LUVA AZUL
+    if (
+        $N -match "LUVA.*LATEX.*AZUL"
+    ) {
+        return "LUVA AZUL"
+    }
+
+
+    # JALECO
+    if (
+        $N -match "JALECO.*AZUL"
+    ) {
+        return "JALECO"
+    }
+
+
+    # BATA
+    if (
+        $N -match "^BATA"
+    ) {
+        return "BATA"
+    }
+
+
+    # CAMISETA BRANCA
+    if (
+        $N -match "CAMISETA.*BRANCA"
+    ) {
+        return "CAMISETA BRANCA"
+    }
+
+
+    # CAMISETA AZUL
+    if (
+        $N -match "CAMISETA.*AZUL"
+    ) {
+        return "CAMISETA AZUL"
+    }
+
+
+    # CALÇA
+    if (
+        $N -match "CALCA"
+    ) {
+        return "CALCA"
+    }
+
+
+    # SPUP PRETO
+    if (
+        $N -match "SPUP.*PRETO"
+    ) {
+        return "SPUP PRETO"
+    }
+
+
+    # SPUP BRANCA
+    if (
+        $N -match "SPUP.*BRANCA"
+    ) {
+        return "SPUP BRANCA"
+    }
+
+
+    # CAMISA SOCIAL
+    if (
+        $N -match "CAMISA.*SOCIAL"
+    ) {
+        return "CAMISA SOCIAL"
+    }
+
+
+    # SAPATO SOCIAL
+    if (
+        $N -match "SAPATO.*SOCIAL"
+    ) {
+        return "SAPATO SOCIAL"
+    }
+
+
+    # SAPATO
+    if (
+        $N -match "SAPATO"
+    ) {
+        return "SAPATO SOCIAL"
+    }
+
+
+    return "NAO IDENTIFICADO"
+}
+
+
+# ============================================================
+# 7 - IDENTIFICAR TAMANHO
+# ============================================================
+
+function Encontrar-Tamanho {
+
+    param(
+        [string[]]$Tokens
+    )
+
+    $Tamanhos = @(
+        "PP",
+        "P",
+        "M",
+        "G",
+        "GG",
+        "XG",
+        "XGG",
+        "EXG"
+    )
+
+
+    for (
+        $i = 0;
+        $i -lt $Tokens.Count;
+        $i++
+    ) {
+
+        $Token = $Tokens[$i].Trim().ToUpper()
+
+
+        if (
+            $Tamanhos -contains $Token
+        ) {
+
+            return [PSCustomObject]@{
+                Indice = $i
+                Tamanho = $Token
+            }
+        }
+
+
+        # CALÇADOS
+
+        if (
+            $Token -match "^(3[3-9]|4[0-5])$"
+        ) {
+
+            return [PSCustomObject]@{
+                Indice = $i
+                Tamanho = $Token
+            }
+        }
+    }
+
+
+    return [PSCustomObject]@{
+        Indice = -1
+        Tamanho = ""
+    }
+}
+
+
+# ============================================================
+# 8 - LER PDF
+# ============================================================
+
+function Ler-FichaPDF {
+
+    param(
+        [string]$ArquivoPDF
+    )
+
+
+    $ArquivoTXT = Join-Path $env:TEMP (
+        "FICHA_" +
+        [guid]::NewGuid().ToString() +
+        ".txt"
+    )
+
+
+    try {
+
+        Write-Host ""
+        Write-Host "LENDO PDF:" -ForegroundColor Cyan
+        Write-Host $ArquivoPDF
+
+
+        # ----------------------------------------------------
+        # PDF -> TXT
+        # ----------------------------------------------------
+
+        & $PdfToText `
+            -layout `
+            -enc UTF-8 `
+            "$ArquivoPDF" `
+            "$ArquivoTXT" 2>$null
+
+
+        if (!(Test-Path $ArquivoTXT)) {
+
+            Write-Host "ERRO: Não foi possível gerar TXT." `
+                -ForegroundColor Red
+
+            return $null
+        }
+
+
+        $Texto = Get-Content `
+            $ArquivoTXT `
+            -Raw `
+            -Encoding UTF8
+
+
+        $Linhas = $Texto -split "`r?`n"
+
+
+        # ----------------------------------------------------
+        # OBJETO
+        # ----------------------------------------------------
+
+        $Dados = [PSCustomObject]@{
+
+            Matricula       = ""
+
+            Nome            = ""
+
+            CPF             = ""
+
+            Cargo           = ""
+
+            DataAdmissao    = ""
+
+            Local           = ""
+
+            Estabelecimento = ""
+
+            EPIs            = @()
+        }
+
+
+        # ====================================================
+        # DADOS CADASTRAIS
+        # ====================================================
+
+        foreach (
+            $LinhaOriginal in $Linhas
+        ) {
+
+
+            $Linha = $LinhaOriginal.Trim()
+
+
+            # MATRÍCULA
+
+            if (
+                $Linha -match "^MATR[IÍ]CULA\s+(.+)$"
+            ) {
+
+                $Dados.Matricula =
+                    Limpar-Matricula $Matches[1]
+
+                continue
+            }
+
+
+            # NOME
+
+            if (
+                $Linha -match "^NOME COMPLETO\s+(.+)$"
+            ) {
+
+                $Dados.Nome =
+                    Limpar-Valor $Matches[1]
+
+                continue
+            }
+
+
+            # CPF
+
+            if (
+                $Linha -match "^CPF\s+(.+)$"
+            ) {
+
+                $Dados.CPF =
+                    Limpar-Valor $Matches[1]
+
+                continue
+            }
+
+
+            # CARGO
+
+            if (
+                $Linha -match "^CARGO\s+(.+)$"
+            ) {
+
+                $Dados.Cargo =
+                    Limpar-Valor $Matches[1]
+
+                continue
+            }
+
+
+            # DATA
+
+            if (
+                $Linha -match "^DATA DE ADMISS[AÃ]O\s+(.+)$"
+            ) {
+
+                $Dados.DataAdmissao =
+                    Limpar-Valor $Matches[1]
+
+                continue
+            }
+
+
+            # LOCAL
+
+            if (
+                $Linha -match "^LOCAL\s+(.+)$"
+            ) {
+
+                $LocalCompleto =
+                    Limpar-Valor $Matches[1]
+
+
+                if (
+                    $LocalCompleto -match "^([0-9.]+)\s*-\s*(.+)$"
+                ) {
+
+                    $Dados.Local =
+                        $Matches[1].Trim()
+
+                    $Dados.Estabelecimento =
+                        $Matches[2].Trim()
+                }
+                else {
+
+                    $Dados.Local =
+                        $LocalCompleto
+                }
+
+                continue
+            }
+        }
+
+
+        # ====================================================
+        # MOSTRAR DADOS
+        # ====================================================
+
+        Write-Host ""
+        Write-Host "----------------------------------------------"
+
+        Write-Host "MATRÍCULA : $($Dados.Matricula)"
+        Write-Host "NOME      : $($Dados.Nome)"
+        Write-Host "CPF       : $($Dados.CPF)"
+        Write-Host "CARGO     : $($Dados.Cargo)"
+        Write-Host "ADMISSÃO  : $($Dados.DataAdmissao)"
+        Write-Host "LOCAL     : $($Dados.Local)"
+        Write-Host "ESTAB.    : $($Dados.Estabelecimento)"
+
+        Write-Host "----------------------------------------------"
+
+
+        # ====================================================
+        # LOCALIZAR CABEÇALHO DA TABELA
+        # ====================================================
+
+        $InicioTabela = -1
+
+
+        for (
+            $i = 0;
+            $i -lt $Linhas.Count;
+            $i++
+        ) {
+
+            $LN = Normalizar $Linhas[$i]
+
+
+            if (
+                (
+                    $LN -match "QUANTIDADE"
+                ) -and
+                (
+                    $LN -match "DESCRICAO"
+                )
+            ) {
+
+                $InicioTabela =
+                    $i + 1
+
+                break
+            }
+
+
+            if (
+                $LN -match "QTD.*DESCRICAO"
+            ) {
+
+                $InicioTabela =
+                    $i + 1
+
+                break
+            }
+        }
+
+
+        # ====================================================
+        # LER TODOS OS EPIs
+        # ====================================================
+
+        if (
+            $InicioTabela -ge 0
+        ) {
+
+
+            for (
+                $i = $InicioTabela;
+                $i -lt $Linhas.Count;
+                $i++
+            ) {
+
+
+                $Linha =
+                    $Linhas[$i].Trim()
+
+
+                if (
+                    [string]::IsNullOrWhiteSpace($Linha)
+                ) {
+
+                    continue
+                }
+
+
+                $LN =
+                    Normalizar $Linha
+
+
+                # FIM DA TABELA
+
+                if (
+                    $LN -match "^DECLARO TER RECEBIDO"
+                ) {
+
+                    break
+                }
+
+
+                if (
+                    $LN -match "^CURITIBA"
+                ) {
+
+                    break
+                }
+
+
+                # ------------------------------------------------
+                # QUANTIDADE
+                # ------------------------------------------------
+
+                if (
+                    $Linha -notmatch "^\s*(\d+)\s+(.+)$"
+                ) {
+
+                    continue
+                }
+
+
+                $Quantidade =
+                    [int]$Matches[1]
+
+
+                $Restante =
+                    $Matches[2].Trim()
+
+
+                # ------------------------------------------------
+                # TOKENS
+                # ------------------------------------------------
+
+                $Tokens =
+                    $Restante -split "\s+"
+
+
+                # ------------------------------------------------
+                # TAMANHO / DESCRIÇÃO / C.A.
+                # ------------------------------------------------
+
+                $Descricao = $Restante
+                $Tamanho = ""
+                $CA = ""
+                $IndiceTamanho = -1
+
+                # ====================================================
+                # SPUP PRETO - LEITURA POR POSIÇÃO DOS TOKENS
+                #
+                # Depois de retirar a quantidade:
+                #
+                #   Spup Preto 36 42888
+                #
+                # Tokens:
+                #   0 = Spup
+                #   1 = Preto
+                #   2 = 36
+                #   3 = 42888
+                #
+                # Não usamos a regra genérica de tamanhos para este EPI.
+                # ====================================================
+
+                if (
+                    $Tokens.Count -ge 4 -and
+                    (Normalizar $Tokens[0]) -eq "SPUP" -and
+                    (Normalizar $Tokens[1]) -eq "PRETO"
+                ) {
+
+                    $Descricao =
+                        "Spup Preto"
+
+                    # O terceiro token é obrigatoriamente o tamanho.
+                    if (
+                        $Tokens[2] -match "^(3[4-9]|4[0-9]|5[0-2])$"
+                    ) {
+
+                        $Tamanho =
+                            $Tokens[2]
+
+                        $IndiceTamanho = 2
+                    }
+
+                    # O quarto token é o C.A.
+                    if (
+                        $Tokens[3] -match "^\d{5}$"
+                    ) {
+
+                        $CA =
+                            $Tokens[3]
+                    }
+
+                    Write-Host (
+                        "  [SPUP PRETO] TOKENS: {0} | {1} | {2} | {3}" -f
+                        $Tokens[0],
+                        $Tokens[1],
+                        $Tokens[2],
+                        $Tokens[3]
+                    ) -ForegroundColor Cyan
+
+                    Write-Host (
+                        "  [SPUP PRETO] TAM: {0} | CA: {1}" -f
+                        $Tamanho,
+                        $CA
+                    ) -ForegroundColor Green
+                }
+
+                else {
+
+                    # ------------------------------------------------
+                    # TAMANHO NORMAL PARA OS DEMAIS EPIs
+                    # ------------------------------------------------
+
+                    $Tam =
+                        Encontrar-Tamanho $Tokens
+
+                    $IndiceTamanho =
+                        $Tam.Indice
+
+                    $Tamanho =
+                        $Tam.Tamanho
+
+                    # ------------------------------------------------
+                    # DESCRIÇÃO NORMAL
+                    # ------------------------------------------------
+
+                    if (
+                        $IndiceTamanho -gt 0
+                    ) {
+
+                        $Descricao =
+                            (
+                                $Tokens[
+                                    0..($IndiceTamanho - 1)
+                                ] -join " "
+                            )
+                    }
+                    else {
+
+                        $Descricao =
+                            $Restante
+                    }
+
+                    # ------------------------------------------------
+                    # C.A. NORMAL
+                    # ------------------------------------------------
+
+                    if (
+                        $IndiceTamanho -ge 0
+                    ) {
+
+                        $PosCA =
+                            $IndiceTamanho + 1
+
+                        if (
+                            $PosCA -lt $Tokens.Count
+                        ) {
+
+                            $PossivelCA =
+                                $Tokens[$PosCA]
+
+                            if (
+                                $PossivelCA -match "^\d+$"
+                            ) {
+
+                                $CA =
+                                    $PossivelCA
+                            }
+                        }
+                    }
+                }
+
+
+                # ------------------------------------------------
+                # IDENTIFICAR EPI
+                # ------------------------------------------------
+
+                $Tipo =
+                    Identificar-EPI $Descricao
+
+
+                # ------------------------------------------------
+                # GUARDAR
+                # ------------------------------------------------
+
+                $Dados.EPIs += [PSCustomObject]@{
+
+                    Quantidade =
+                        $Quantidade
+
+                    Descricao =
+                        $Descricao
+
+                    Tipo =
+                        $Tipo
+
+                    Tamanho =
+                        $Tamanho
+
+                    CA =
+                        $CA
+                }
+            }
+        }
+
+
+        # ====================================================
+        # MOSTRAR EPIs
+        # ====================================================
+
+        Write-Host ""
+        Write-Host "EPIs encontrados:" -ForegroundColor Cyan
+
+
+        foreach (
+            $Item in $Dados.EPIs
+        ) {
+
+            Write-Host (
+                "  {0} | QTD: {1} | TAM: {2} | CA: {3}" -f
+                $Item.Descricao,
+                $Item.Quantidade,
+                $Item.Tamanho,
+                $Item.CA
+            )
+        }
+
+
+        return $Dados
+    }
+
+
+    finally {
+
+        if (
+            Test-Path $ArquivoTXT
+        ) {
+
+            Remove-Item `
+                $ArquivoTXT `
+                -Force `
+                -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+
+# ============================================================
+# 9 - LOCALIZAR COLUNA PELO CABEÇALHO
+# ============================================================
+
+function Encontrar-Coluna {
+
+    param(
+
+        $Worksheet,
+
+        [string[]]$Nomes
+    )
+
+
+    $UltimaColuna =
+        $Worksheet.UsedRange.Columns.Count
+
+
+    for (
+        $Coluna = 1;
+        $Coluna -le $UltimaColuna;
+        $Coluna++
+    ) {
+
+
+        $Cabecalho =
+            $Worksheet.Cells.Item(
+                1,
+                $Coluna
+            ).Text
+
+
+        $CabecalhoN =
+            Normalizar $Cabecalho
+
+
+        foreach (
+            $Nome in $Nomes
+        ) {
+
+            $NomeN =
+                Normalizar $Nome
+
+
+            if (
+                $CabecalhoN -eq $NomeN
+            ) {
+
+                return $Coluna
+            }
+        }
+    }
+
+
+    return 0
+}
+
+
+# ============================================================
+# 10 - ENCONTRAR COLUNAS DOS EPIs
+# ============================================================
+
+function Encontrar-Colunas-EPI {
+
+    param(
+        $Worksheet,
+        [string[]]$Cabecalhos
+    )
+
+    $Resultado = @()
+
+    $UltimaColuna =
+        $Worksheet.UsedRange.Columns.Count
+
+    for (
+        $Coluna = 1;
+        $Coluna -le $UltimaColuna;
+        $Coluna++
+    ) {
+
+        $Cabecalho =
+            $Worksheet.Cells.Item(
+                1,
+                $Coluna
+            ).Text
+
+        $CabecalhoN =
+            Normalizar $Cabecalho
+
+        foreach (
+            $Nome in $Cabecalhos
+        ) {
+
+            $NomeN =
+                Normalizar $Nome
+
+            if (
+                $CabecalhoN -eq $NomeN
+            ) {
+
+                # ------------------------------------------------
+                # PRIMEIRO QUADRINHO
+                # ------------------------------------------------
+
+                $Resultado += $Coluna
+
+                # ------------------------------------------------
+                # SEGUNDO QUADRINHO
+                #
+                # Na planilha:
+                #
+                # Linha 1: nome do EPI | vazio
+                # Linha 2:       1      |   2
+                #
+                # Exemplo:
+                # N = Camiseta Branca
+                # O = vazio
+                # N2 = 1
+                # O2 = 2
+                #
+                # Portanto, quando houver 1 e 2 nas duas colunas,
+                # retornamos as duas colunas.
+                # ------------------------------------------------
+
+                $ProximaColuna =
+                    $Coluna + 1
+
+                if (
+                    $ProximaColuna -le $UltimaColuna
+                ) {
+
+                    $MarcadorPrimeiro =
+                        Normalizar (
+                            $Worksheet.Cells.Item(
+                                2,
+                                $Coluna
+                            ).Text
+                        )
+
+                    $MarcadorSegundo =
+                        Normalizar (
+                            $Worksheet.Cells.Item(
+                                2,
+                                $ProximaColuna
+                            ).Text
+                        )
+
+                    if (
+                        $MarcadorPrimeiro -eq "1" -and
+                        $MarcadorSegundo -eq "2"
+                    ) {
+
+                        $Resultado +=
+                            $ProximaColuna
+                    }
+                }
+
+                break
+            }
+        }
+    }
+
+    return $Resultado
+}
+
+
+
+# ============================================================
+# 11 - MAPEAR EPI PARA A PLANILHA
+# ============================================================
+
+function Obter-Colunas-EPI {
+
+    param(
+
+        $Worksheet,
+
+        [string]$Tipo,
+
+        [string]$Descricao
+    )
+
+
+    switch ($Tipo) {
+
+
+        "AVENTAL" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Avental Pvc Branco"
+                    )
+            )
+        }
+
+
+        "TOUCA" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Touca Descartável Branco"
+                    )
+            )
+        }
+
+
+        "LUVA AMARELA" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Luva De Látex Amarela"
+                    )
+            )
+        }
+
+
+        "LUVA AZUL" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Luva De Látex Azul"
+                    )
+            )
+        }
+
+
+        "JALECO" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Jaleco Azul"
+                    )
+            )
+        }
+
+
+        "BATA" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Bata Cinza"
+                    )
+            )
+        }
+
+
+        "CAMISETA BRANCA" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Camiseta Branca Manga Curta Servsul"
+                    )
+            )
+        }
+
+
+        "CAMISETA AZUL" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Camiseta Azul Manga Curta Servsul"
+                    )
+            )
+        }
+
+
+        "CALCA" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Calça Elastico Branca"
+                    )
+            )
+        }
+
+
+        "SPUP BRANCA" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Spup Branca"
+                    )
+            )
+        }
+
+
+        "SPUP PRETO" {
+
+            $Colunas =
+                @(Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Spup Preto"
+                    ))
+
+            if ($Colunas.Count -eq 0) {
+                return @(21)
+            }
+
+            return $Colunas
+        }
+
+
+        "CAMISA SOCIAL" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Camisa Social Feminina 3/4 OU Masculina 3/4"
+                    )
+            )
+        }
+
+
+        "SAPATO SOCIAL" {
+
+            return @(
+                Encontrar-Colunas-EPI `
+                    $Worksheet `
+                    @(
+                        "Sapato Social Feminino OU Masculino"
+                    )
+            )
+        }
+
+
+        default {
+
+            return @()
+        }
+    }
+}
+
+
+# ============================================================
+# 12 - PREENCHER EPI
+# ============================================================
+
+function Preencher-EPI {
+
+    param(
+        $Worksheet,
+        [int]$Linha,
+        [string]$Tipo,
+        [string]$Descricao,
+        [int]$Quantidade,
+        [string]$Tamanho,
+        [string]$CA
+    )
+
+    Write-Host ""
+    Write-Host "  EPI: $Descricao" -ForegroundColor White
+    Write-Host "  QTD: $Quantidade"
+    Write-Host "  TAM: $Tamanho"
+    Write-Host "  CA : $CA"
+
+    # AVENTAL / TOUCA: sempre X
+    if ($Tipo -eq "AVENTAL" -or $Tipo -eq "TOUCA") {
+
+        if ($Tipo -eq "AVENTAL") {
+            $NomesColuna = @("Avental Pvc Branco")
+        }
+        else {
+            $NomesColuna = @("Touca Descartável Branco")
+        }
+
+        $Colunas = @(Encontrar-Colunas-EPI $Worksheet $NomesColuna)
+
+        if ($Colunas.Count -eq 0) {
+            Write-Host (
+                "  [NAO ENCONTRADO NA PLANILHA] {0}" -f $NomesColuna[0]
+            ) -ForegroundColor Yellow
+            return
+        }
+
+        $QuantidadeRestante = $Quantidade
+
+        foreach ($Coluna in $Colunas) {
+            if ($QuantidadeRestante -le 0) { break }
+
+            $Worksheet.Cells.Item($Linha, $Coluna).Value = "X"
+
+            Write-Host (
+                "  -> coluna {0} preenchida com X" -f $Coluna
+            ) -ForegroundColor Green
+
+            $QuantidadeRestante--
+        }
+
+        return
+    }
+
+    # SOMENTE CALÇA E AS DUAS CAMISETAS possuem 1º e 2º quadrinho.
+    # QTD 1 = primeiro quadrinho
+    # QTD 2 = primeiro + segundo quadrinho
+    $PossuiDoisQuadrinhos = (
+        $Tipo -eq "CALCA" -or
+        $Tipo -eq "CAMISETA BRANCA" -or
+        $Tipo -eq "CAMISETA AZUL"
+    )
+
+    if ($PossuiDoisQuadrinhos) {
+
+        $Colunas = @(Obter-Colunas-EPI $Worksheet $Tipo $Descricao)
+
+        if ($Colunas.Count -eq 0) {
+            Write-Host (
+                "  [NAO ENCONTRADO NA PLANILHA] {0}" -f $Descricao
+            ) -ForegroundColor Yellow
+            return
+        }
+
+        $QuantidadeParaPreencher = $Quantidade
+
+        if ($QuantidadeParaPreencher -gt $Colunas.Count) {
+            $QuantidadeParaPreencher = $Colunas.Count
+        }
+
+        for ($i = 0; $i -lt $QuantidadeParaPreencher; $i++) {
+
+            $Coluna = $Colunas[$i]
+            $Celula = $Worksheet.Cells.Item($Linha, $Coluna)
+
+            $Celula.Value = $Tamanho
+
+            if (! [string]::IsNullOrWhiteSpace($CA)) {
+                try {
+                    if ($null -ne $Celula.Comment) {
+                        $Celula.Comment.Delete()
+                    }
+
+                    $Celula.AddComment("C.A.: $CA") | Out-Null
+                }
+                catch {
+                }
+            }
+
+            Write-Host (
+                "  -> quadrinho {0}: {1}" -f ($i + 1), $Tamanho
+            ) -ForegroundColor Green
+        }
+
+        return
+    }
+
+    # DEMAIS EPIs
+    $Colunas = @(Obter-Colunas-EPI $Worksheet $Tipo $Descricao)
+
+    if ($Colunas.Count -eq 0) {
+        Write-Host (
+            "  [NAO ENCONTRADO NA PLANILHA] {0}" -f $Descricao
+        ) -ForegroundColor Yellow
+        return
+    }
+
+    $QuantidadeRestante = $Quantidade
+
+    for ($i = 0; $i -lt $Colunas.Count; $i++) {
+
+        if ($QuantidadeRestante -le 0) { break }
+
+        $Coluna = $Colunas[$i]
+        $Celula = $Worksheet.Cells.Item($Linha, $Coluna)
+
+        $Celula.Value = $Tamanho
+
+        if (! [string]::IsNullOrWhiteSpace($CA)) {
+            try {
+                if ($null -ne $Celula.Comment) {
+                    $Celula.Comment.Delete()
+                }
+
+                $Celula.AddComment("C.A.: $CA") | Out-Null
+            }
+            catch {
+            }
+        }
+
+        Write-Host (
+            "  -> coluna {0} preenchida com {1}" -f $Coluna, $Tamanho
+        ) -ForegroundColor Green
+
+        $QuantidadeRestante--
+    }
+}
+
+
+# ============================================================
+# 13 - ABRIR EXCEL
+# ============================================================
+
+Write-Host ""
+Write-Host "Abrindo Excel..." -ForegroundColor Cyan
+
+
+$Excel =
+    New-Object -ComObject Excel.Application
+
+
+$Excel.Visible =
+    $false
+
+
+$Excel.DisplayAlerts =
+    $false
+
+
+$Workbook = $null
+
+$Worksheet = $null
+
+
+try {
+
+
+    # ========================================================
+    # ABRIR PLANILHA
+    # ========================================================
+
+    $Workbook =
+        $Excel.Workbooks.Open(
+            $Planilha
+        )
+
+
+    $Worksheet =
+        $Workbook.Worksheets.Item(1)
+
+
+    Write-Host "Planilha aberta." `
+        -ForegroundColor Green
+
+
+    # ========================================================
+    # 14 - PDFs
+    # ========================================================
+
+    $PDFs =
+        Get-ChildItem `
+            -Path $Pasta `
+            -Filter "*.pdf" `
+            -File |
+        Sort-Object Name
+
+
+    if (
+        $PDFs.Count -eq 0
+    ) {
+
+        Write-Host ""
+        Write-Host "NENHUM PDF ENCONTRADO!" `
+            -ForegroundColor Yellow
+
+        exit
+    }
+
+
+    Write-Host ""
+    Write-Host (
+        "Quantidade de PDFs: {0}" -f
+        $PDFs.Count
+    ) -ForegroundColor Cyan
+
+
+    # ========================================================
+    # CONTADORES
+    # ========================================================
+
+    $Processados = 0
+
+    $NaoEncontrados = 0
+
+    $Erros = 0
+
+
+    # ========================================================
+    # 15 - PROCESSAR PDFs
+    # ========================================================
+
+    $IndicePDF = 0
+
+    foreach (
+        $PDF in $PDFs
+    ) {
+
+
+        Write-Host ""
+        Write-Host "==================================================" `
+            -ForegroundColor DarkCyan
+
+        Write-Host "ARQUIVO: $($PDF.Name)" `
+            -ForegroundColor Cyan
+
+        Write-Host "==================================================" `
+            -ForegroundColor DarkCyan
+
+
+        # ----------------------------------------------------
+        # LER FICHA
+        # ----------------------------------------------------
+
+        $Funcionario =
+            Ler-FichaPDF $PDF.FullName
+
+
+        if (
+            $null -eq $Funcionario
+        ) {
+
+            $Erros++
+            $IndicePDF++
+
+            continue
+        }
+
+
+        # ====================================================
+        # 16 - CRIAR NOVA LINHA PARA O FUNCIONÁRIO
+        # ====================================================
+
+        # Começa na linha 3.
+        # PDF 1 -> linha 3
+        # PDF 2 -> linha 4
+        # PDF 3 -> linha 5
+        $LinhaFuncionario = 3 + $IndicePDF
+
+        Write-Host ""
+        Write-Host (
+            "NOVA LINHA: {0}" -f
+            $LinhaFuncionario
+        ) -ForegroundColor Green
+
+        Write-Host (
+            "Funcionário: {0}" -f
+            $Funcionario.Nome
+        ) -ForegroundColor Cyan
+
+
+        # ====================================================
+        # 17 - PREENCHER DADOS CADASTRAIS
+        # ====================================================
+
+        # Estrutura fixa da planilha:
+        # A = Matrícula
+        # B = Nome
+        # C = Cargo
+        # D = Local
+        # E = Estabelecimento
+        # F = Data de Admissão
+        # G = CPF
+
+        $ColunaMatricula = 1
+        $ColunaNome = 2
+        $ColunaCargo = 3
+        $ColunaCC = 4
+        $ColunaEstab = 5
+        $ColunaData = 6
+        $ColunaCPF = 7
+
+
+
+        # ----------------------------------------------------
+        # CENTRO DE CUSTO
+        # ----------------------------------------------------
+
+        $ColunaCC =
+            Encontrar-Coluna `
+                $Worksheet `
+                @(
+                    "Centro de Custo"
+                )
+
+
+        if (
+            $ColunaCC -eq 0
+        ) {
+
+            $ColunaCC = 4
+        }
+
+
+        $Worksheet.Cells.Item(
+            $LinhaFuncionario,
+            $ColunaCC
+        ).Value =
+            $Funcionario.Local
+
+
+        Write-Host (
+            "Centro de custo: {0}" -f
+            $Funcionario.Local
+        ) -ForegroundColor Green
+
+
+        # ----------------------------------------------------
+        # ESTABELECIMENTO
+        # ----------------------------------------------------
+
+        $ColunaEstab =
+            Encontrar-Coluna `
+                $Worksheet `
+                @(
+                    "Estabelecimento"
+                )
+
+
+        if (
+            $ColunaEstab -eq 0
+        ) {
+
+            $ColunaEstab = 5
+        }
+
+
+        $Worksheet.Cells.Item(
+            $LinhaFuncionario,
+            $ColunaEstab
+        ).Value =
+            $Funcionario.Estabelecimento
+
+
+        Write-Host (
+            "Estabelecimento: {0}" -f
+            $Funcionario.Estabelecimento
+        ) -ForegroundColor Green
+
+
+        # ----------------------------------------------------
+        # NOME
+        # ----------------------------------------------------
+
+        $Worksheet.Cells.Item(
+            $LinhaFuncionario,
+            $ColunaNome
+        ).Value =
+            $Funcionario.Nome
+
+
+        # ----------------------------------------------------
+        # DATA
+        # ----------------------------------------------------
+
+        $ColunaData =
+            Encontrar-Coluna `
+                $Worksheet `
+                @(
+                    "Data de Admissão",
+                    "Data Admissão"
+                )
+
+
+        if (
+            $ColunaData -eq 0
+        ) {
+
+            $ColunaData = 6
+        }
+
+
+        if (
+            $Funcionario.DataAdmissao -match
+            "^(\d{1,2})/(\d{1,2})/(\d{4})$"
+        ) {
+
+            $Dia =
+                [int]$Matches[1]
+
+            $Mes =
+                [int]$Matches[2]
+
+            $Ano =
+                [int]$Matches[3]
+
+
+            try {
+
+                $Data =
+                    Get-Date `
+                        -Year $Ano `
+                        -Month $Mes `
+                        -Day $Dia
+
+
+                $Worksheet.Cells.Item(
+                    $LinhaFuncionario,
+                    $ColunaData
+                ).Value =
+                    $Data
+
+
+                $Worksheet.Cells.Item(
+                    $LinhaFuncionario,
+                    $ColunaData
+                ).NumberFormat =
+                    "dd/mm/yyyy"
+            }
+            catch {
+
+                $Worksheet.Cells.Item(
+                    $LinhaFuncionario,
+                    $ColunaData
+                ).Value =
+                    $Funcionario.DataAdmissao
+            }
+        }
+
+
+        Write-Host (
+            "Data admissão: {0}" -f
+            $Funcionario.DataAdmissao
+        ) -ForegroundColor Green
+
+
+        # ----------------------------------------------------
+        # CARGO
+        # ----------------------------------------------------
+
+        $ColunaCargo =
+            Encontrar-Coluna `
+                $Worksheet `
+                @(
+                    "Cargo"
+                )
+
+
+        if (
+            $ColunaCargo -eq 0
+        ) {
+
+            $ColunaCargo = 3
+        }
+
+
+        $Worksheet.Cells.Item(
+            $LinhaFuncionario,
+            $ColunaCargo
+        ).Value =
+            $Funcionario.Cargo
+
+
+        Write-Host (
+            "Cargo: {0}" -f
+            $Funcionario.Cargo
+        ) -ForegroundColor Green
+
+
+        # ----------------------------------------------------
+        # MATRÍCULA
+        # ----------------------------------------------------
+
+        $Worksheet.Cells.Item(
+            $LinhaFuncionario,
+            $ColunaMatricula
+        ).Value =
+            $Funcionario.Matricula
+
+        Write-Host (
+            "Matrícula: {0}" -f
+            $Funcionario.Matricula
+        ) -ForegroundColor Green
+
+
+        # ----------------------------------------------------
+        # CPF
+        # ----------------------------------------------------
+
+        $Worksheet.Cells.Item(
+            $LinhaFuncionario,
+            $ColunaCPF
+        ).Value =
+            $Funcionario.CPF
+
+        Write-Host (
+            "CPF: {0}" -f
+            $Funcionario.CPF
+        ) -ForegroundColor Green
+
+
+        # ====================================================
+        # 18 - PREENCHER TODOS OS EPIs
+        # ====================================================
+
+        Write-Host ""
+        Write-Host "PREENCHENDO EPIs..." `
+            -ForegroundColor Cyan
+
+
+        foreach (
+            $Item in $Funcionario.EPIs
+        ) {
+
+
+            Preencher-EPI `
+                -Worksheet $Worksheet `
+                -Linha $LinhaFuncionario `
+                -Tipo $Item.Tipo `
+                -Descricao $Item.Descricao `
+                -Quantidade $Item.Quantidade `
+                -Tamanho $Item.Tamanho `
+                -CA $Item.CA
+        }
+
+
+        $Processados++
+
+
+        Write-Host ""
+        Write-Host "FUNCIONÁRIO CONCLUÍDO!" `
+            -ForegroundColor Green
+
+        $IndicePDF++
+    }
+
+
+    # ========================================================
+    # 19 - SALVAR
+    # ========================================================
+
+    Write-Host ""
+    Write-Host "==================================================" `
+        -ForegroundColor Cyan
+
+    Write-Host "SALVANDO ARQUIVO..." `
+        -ForegroundColor Cyan
+
+    Write-Host "==================================================" `
+        -ForegroundColor Cyan
+
+
+    if (
+        Test-Path $Saida
+    ) {
+
+        Remove-Item `
+            $Saida `
+            -Force
+    }
+
+
+    # 51 = XLSX
+
+    $Workbook.SaveAs(
+        $Saida,
+        51
+    )
+
+
+    # ========================================================
+    # 20 - RESULTADO
+    # ========================================================
+
+    Write-Host ""
+    Write-Host "==================================================" `
+        -ForegroundColor Green
+
+    Write-Host "              TESTE CONCLUÍDO" `
+        -ForegroundColor Green
+
+    Write-Host "==================================================" `
+        -ForegroundColor Green
+
+    Write-Host ""
+
+    Write-Host "Funcionários processados : $Processados" `
+        -ForegroundColor Green
+
+    Write-Host "Não encontrados          : $NaoEncontrados" `
+        -ForegroundColor $(if ($NaoEncontrados -gt 0) {
+            "Yellow"
+        } else {
+            "Green"
+        })
+
+    Write-Host "Erros                     : $Erros" `
+        -ForegroundColor $(if ($Erros -gt 0) {
+            "Red"
+        } else {
+            "Green"
+        })
+
+    Write-Host ""
+
+    Write-Host "ARQUIVO GERADO:" `
+        -ForegroundColor Cyan
+
+    Write-Host $Saida `
+        -ForegroundColor White
+
+    Write-Host ""
+
+
+}
+catch {
+
+    Write-Host ""
+    Write-Host "==================================================" `
+        -ForegroundColor Red
+
+    Write-Host "ERRO!" `
+        -ForegroundColor Red
+
+    Write-Host "==================================================" `
+        -ForegroundColor Red
+
+    Write-Host ""
+
+    Write-Host $_.Exception.Message `
+        -ForegroundColor Red
+
+    Write-Host ""
+
+    Write-Host $_.ScriptStackTrace `
+        -ForegroundColor DarkRed
+}
+
+
+finally {
+
+
+    # ========================================================
+    # FECHAR EXCEL
+    # ========================================================
+
+    if (
+        $null -ne $Workbook
+    ) {
+
+        $Workbook.Close($false)
+    }
+
+
+    if (
+        $null -ne $Excel
+    ) {
+
+        $Excel.Quit()
+    }
+
+
+    try {
+
+        if (
+            $null -ne $Worksheet
+        ) {
+
+            [System.Runtime.InteropServices.Marshal]::ReleaseComObject(
+                $Worksheet
+            ) | Out-Null
+        }
+    }
+    catch {
+    }
+
+
+    try {
+
+        if (
+            $null -ne $Workbook
+        ) {
+
+            [System.Runtime.InteropServices.Marshal]::ReleaseComObject(
+                $Workbook
+            ) | Out-Null
+        }
+    }
+    catch {
+    }
+
+
+    try {
+
+        if (
+            $null -ne $Excel
+        ) {
+
+            [System.Runtime.InteropServices.Marshal]::ReleaseComObject(
+                $Excel
+            ) | Out-Null
+        }
+    }
+    catch {
+    }
+
+
+    [System.GC]::Collect()
+
+    [System.GC]::WaitForPendingFinalizers()
+}
+
+
+Write-Host ""
+Write-Host "Pressione ENTER para fechar..."
+Read-Host
